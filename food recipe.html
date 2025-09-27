@@ -1,0 +1,819 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>South Indian Recipe Finder — Interactive</title>
+<style>
+  :root{
+    --accent:#ff4500;
+    --muted:#6b6b6b;
+    --panel: rgba(255,251,230,0.95);
+    --content-bg: rgba(255,243,224,0.95);
+  }
+  html,body{height:100%;margin:0;font-family:Inter,Arial,Helvetica,sans-serif;color:#222}
+  body{
+    background: url('https://www.transparenttextures.com/patterns/food.png') center/cover no-repeat;
+    display:flex;height:100vh;overflow:hidden;
+  }
+
+  /* Header */
+  header{
+    position:fixed;left:0;right:0;top:0;height:60px;display:flex;align-items:center;justify-content:space-between;
+    padding:10px 18px;background:rgba(255,69,0,0.92);color:#fff;z-index:1100;
+  }
+  header h1{margin:0;font-size:1.05rem;font-weight:700;display:flex;gap:8px;align-items:center}
+  .categories{display:flex;gap:10px;align-items:center}
+  .categories button{background:transparent;border:0;color:#fff;font-weight:700;cursor:pointer;padding:6px}
+  .categories button.active{text-decoration:underline}
+  .header-actions{display:flex;gap:10px}
+  .header-actions button{background:#fff;border:0;border-radius:6px;padding:7px 10px;cursor:pointer}
+
+  /* Layout */
+  .sidebar{width:260px;margin-top:60px;background:var(--panel);border-right:1px solid #eee;overflow:auto;padding:12px}
+  .content{flex:1;margin-top:60px;padding:22px;overflow:auto;background:var(--content-bg)}
+  .item-card{background:#fff;border-radius:10px;padding:8px;margin-bottom:12px;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,0.06);transition:transform .18s}
+  .item-card:hover{transform:scale(1.03)}
+  .item-card img{width:100%;height:110px;object-fit:cover;border-radius:8px}
+  .item-card h4{margin:8px 0 6px;color:#b93a00;font-size:15px}
+  .rating-row{display:flex;gap:4px;align-items:center;font-size:14px}
+
+  /* recipe detail */
+  .section{background:#fff;border-radius:12px;padding:16px;box-shadow:0 6px 18px rgba(0,0,0,0.06);max-width:980px;animation:fadeIn .35s ease}
+  .recipe-title{color:var(--accent);font-size:1.2rem;margin:0 0 8px}
+  .recipe-image{width:100%;max-width:520px;border-radius:10px;object-fit:cover;margin:10px 0}
+  .collapsible{background:#f5f5f5;border:0;padding:10px;border-radius:8px;cursor:pointer;font-weight:700;margin-bottom:10px}
+  .ingredients{display:none;padding:10px;background:#fafafa;border-radius:6px;margin-bottom:12px}
+  .steps p{margin:8px 0}
+
+  /* controls */
+  .controls{display:flex;gap:10px;margin-top:12px;flex-wrap:wrap}
+  .btn{background:var(--accent);color:#fff;border:0;padding:9px 12px;border-radius:8px;cursor:pointer}
+  .btn.ghost{background:#fff;color:var(--accent);border:1px solid #eee}
+  .muted{color:var(--muted);font-size:14px}
+
+  /* modals (cart,wishlist,orders) */
+  .modal-backdrop{display:none;position:fixed;inset:0;background:rgba(0,0,0,0.45);justify-content:center;align-items:center;z-index:1200}
+  .modal{background:#fff;border-radius:10px;padding:16px;width:92%;max-width:420px;position:relative;box-shadow:0 12px 36px rgba(0,0,0,0.3);animation:slideUp .28s ease}
+  .modal h3{margin:0 0 8px;color:var(--accent)}
+  .close-btn{position:absolute;top:10px;right:10px;background:transparent;border:0;font-size:20px;cursor:pointer;color:#666}
+  .list-item{display:flex;gap:10px;align-items:center;padding:8px;border-radius:8px;background:#fff8dc;margin-bottom:10px}
+  .list-item img{width:64px;height:64px;object-fit:cover;border-radius:6px}
+  .qty-controls{display:flex;gap:6px;align-items:center}
+  .qty-controls button{padding:6px 8px;border-radius:6px;border:0;background:#fff;cursor:pointer}
+
+  .total-row{display:flex;justify-content:space-between;align-items:center;margin-top:12px;font-weight:700;font-size:16px}
+  .checkout-confirm{background:var(--accent);color:#fff;border:0;padding:10px;border-radius:8px;cursor:pointer;margin-top:12px;width:100%}
+
+  /* cooking mode */
+  .cooking-header{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px}
+  .progress-bar{height:8px;background:#f0f0f0;border-radius:6px;overflow:hidden}
+  .progress-fill{height:100%;background:linear-gradient(90deg,var(--accent),#ff8a4d);width:0%}
+  .cooking-step{background:#fff;padding:14px;border-radius:10px;box-shadow:0 6px 18px rgba(0,0,0,0.06)}
+  .step-controls{display:flex;gap:8px;margin-top:12px;align-items:center}
+  .timer-inputs{display:flex;gap:6px;align-items:center}
+  .small{font-size:13px;color:var(--muted)}
+
+  /* animations */
+  @keyframes slideUp{from{transform:translateY(20px);opacity:0}to{transform:none;opacity:1}}
+  @keyframes fadeIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+
+  /* responsive */
+  @media(max-width:880px){.sidebar{width:200px}.item-card img{height:88px}}
+  @media(max-width:640px){.sidebar{display:none}}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>🍲 South Indian Recipes</h1>
+
+  <div style="display:flex;gap:12px;align-items:center">
+    <div class="categories" role="tablist" aria-label="Categories">
+      <button data-category="All" class="active">All</button>
+      <button data-category="Snacks">Snacks</button>
+      <button data-category="Breakfast">Breakfast</button>
+      <button data-category="Lunch">Lunch</button>
+      <button data-category="Dinner">Dinner</button>
+      <button data-category="Desserts">Desserts</button>
+    </div>
+  </div>
+
+  <div class="header-actions">
+    <button onclick="openCartModal()">Cart</button>
+    <button onclick="openWishlistModal()">Wishlist</button>
+    <button onclick="openOrdersModal()">Orders</button>
+  </div>
+</header>
+
+<aside class="sidebar" id="sidebar" aria-label="recipes"></aside>
+
+<main class="content" id="content" aria-live="polite">
+  <div class="section">
+    <h2 style="margin:0 0 8px">Welcome — pick a dish on the left</h2>
+    <p class="muted" style="margin:6px 0 0">Click a recipe to see ingredients, steps, rating, price and enter Cooking Mode.</p>
+  </div>
+</main>
+
+<!-- Cart Modal -->
+<div class="modal-backdrop" id="cartModal" onclick="modalBackdropClick(event,'cartModal')">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="cartTitle">
+    <button class="close-btn" onclick="closeModal('cartModal')">❌</button>
+    <h3 id="cartTitle">Your Cart</h3>
+    <div id="cartList" style="margin-top:10px"></div>
+    <div id="cartTotalWrap"></div>
+  </div>
+</div>
+
+<!-- Wishlist Modal -->
+<div class="modal-backdrop" id="wishlistModal" onclick="modalBackdropClick(event,'wishlistModal')">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="wishTitle">
+    <button class="close-btn" onclick="closeModal('wishlistModal')">❌</button>
+    <h3 id="wishTitle">Your Wishlist</h3>
+    <div id="wishlistList" style="margin-top:10px"></div>
+  </div>
+</div>
+
+<!-- Orders Modal -->
+<div class="modal-backdrop" id="ordersModal" onclick="modalBackdropClick(event,'ordersModal')">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="ordersTitle">
+    <button class="close-btn" onclick="closeModal('ordersModal')">❌</button>
+    <h3 id="ordersTitle">Your Orders</h3>
+    <div id="ordersList" style="margin-top:10px"></div>
+  </div>
+</div>
+
+<script>
+/* ---------------------
+  Dataset: recipes (with prices assigned carefully)
+   - light/simple dishes → 50
+   - heavier/main dishes → 80
+----------------------*/
+const RECIPES = [
+  // Snacks (price 50 mostly)
+  { name:"Medu Vada", category:"Snacks", price:50, img:"https://uploads.onecompiler.io/43wnsdn3b/43wnsdv23/download.jpg",
+    rating:4,ingredients:["Urad dal","Onion","Green chilli","Curry leaves","Salt"], steps:[
+      "Soak urad dal for 4–6 hours.",
+      "Grind to a smooth batter; mix onions, chillies and salt.",
+      "Shape into doughnuts and deep-fry till golden.",
+      "Drain on paper; serve hot with chutney."
+    ]},
+
+  { name:"Mysore Bonda", category:"Snacks", price:50, img:"https://uploads.onecompiler.io/43wnsdn3b/43wnsdv23/images.jpg",
+    rating:3, ingredients:["Maida","Curd","Green chilli","Spices"], steps:[
+      "Mix maida and curd into a thick batter with spices.",
+      "Heat oil; drop spoonfuls and deep fry.",
+      "Fry until puffed and golden.",
+      "Serve warm."
+    ]},
+
+  { name:"Banana Chips", category:"Snacks", price:50, img:"https://uploads.onecompiler.io/43wnsdn3b/43wnsdv23/banana%20chips.jpg",
+    rating:4, ingredients:["Raw banana","Coconut oil","Salt"], steps:[
+      "Slice raw banana thinly.",
+      "Fry in hot coconut oil until crisp.",
+      "Drain and season with salt.",
+      "Cool and store in airtight jar."
+    ]},
+
+  { name:"Sundal", category:"Snacks", price:50, img:"https://uploads.onecompiler.io/43wnsdn3b/43wq2gts7/sundal.jpg",
+    rating:4, ingredients:["Chickpeas","Grated coconut","Mustard seeds","Curry leaves"], steps:[
+      "Boil chickpeas until tender.",
+      "Temper mustard seeds & curry leaves.",
+      "Toss chickpeas with coconut and seasoning.",
+      "Serve warm or room temp."
+    ]},
+
+  { name:"Murukku", category:"Snacks", price:50, img:"https://uploads.onecompiler.io/43wnsdn3b/43wq2gts7/murukku.jpg",
+    rating:4, ingredients:["Rice flour","Urad dal flour","Butter","Salt"], steps:[
+      "Make dough with flours, butter and salt.",
+      "Press into spirals using murukku press.",
+      "Deep fry until crisp and golden.",
+      "Cool completely before storing."
+    ]},
+
+  // Breakfast (mix of 50)
+  { name:"Idli", category:"Breakfast", price:50, img:"https://uploads.onecompiler.io/43wnsdn3b/43wnsdv23/idlii.jpg",
+    rating:5, ingredients:["Idli rice","Urad dal","Salt"], steps:[
+      "Soak rice & urad; grind and ferment overnight.",
+      "Stir batter; pour into idli molds.",
+      "Steam 10–12 min until set.",
+      "Serve hot with sambar & chutney."
+    ]},
+
+  { name:"Dosa", category:"Breakfast", price:50, img:"https://uploads.onecompiler.io/43wnsdn3b/43wnsdv23/dosa.jpg",
+    rating:5, ingredients:["Rice","Urad dal","Oil"], steps:[
+      "Prepare and ferment dosa batter.",
+      "Heat tawa; spread a ladle thin batter in circle.",
+      "Cook till crisp; fold and serve with chutney."
+    ]},
+
+  { name:"Upma", category:"Breakfast", price:50, img:"https://uploads.onecompiler.io/43wnsdn3b/43wq2gts7/upma.jpg",
+    rating:4, ingredients:["Rava","Mixed vegetables","Mustard seeds"], steps:[
+      "Roast rava until fragrant.",
+      "Sauté vegetables and mustard seeds.",
+      "Add water and rava; stir until cooked.",
+      "Serve hot with a squeeze of lemon."
+    ]},
+
+  { name:"Pongal", category:"Breakfast", price:50, img:"https://uploads.onecompiler.io/43wnsdn3b/43wq2gts7/pongal.jpg",
+    rating:4, ingredients:["Rice","Moong dal","Ghee","Pepper"], steps:[
+      "Cook rice & moong dal together till soft.",
+      "Temper with ghee, black pepper & cashews.",
+      "Serve hot with chutney or sambar."
+    ]},
+
+  { name:"Vada (Breakfast)", category:"Breakfast", price:50, img:"https://uploads.onecompiler.io/43wnsdn3b/43wq2gts7/vada.jpg",
+    rating:4, ingredients:["Urad dal","Onion","Green chilli"], steps:[
+      "Soak and grind dal; add onion and spice.",
+      "Shape and deep fry until golden.",
+      "Serve with sambar/chutney."
+    ]},
+
+  // Lunch (mix 50 and 80)
+  { name:"Sambar", category:"Lunch", price:50, img:"https://uploads.onecompiler.io/43wnsdn3b/43wq2gts7/sambar.jpg",
+    rating:5, ingredients:["Toor dal","Tamarind","Sambar powder","Vegetables"], steps:[
+      "Cook toor dal until soft.",
+      "Prepare tamarind-water and add vegetables.",
+      "Add cooked dal & sambar powder; simmer.",
+      "Temper and serve with rice/idli."
+    ]},
+
+  { name:"Rasam", category:"Lunch", price:50, img:"https://uploads.onecompiler.io/43wnsdn3b/43wq2gts7/rasam.jpg",
+    rating:4, ingredients:["Tamarind","Tomato","Pepper","Coriander"], steps:[
+      "Boil tamarind & tomato with spices.",
+      "Strain; temper with mustard & curry leaves.",
+      "Serve as a soup or with rice."
+    ]},
+
+  { name:"Curd Rice", category:"Lunch", price:50, img:"https://uploads.onecompiler.io/43wnsdn3b/43wnsdv23/curd%20rice.jpg",
+    rating:4, ingredients:["Cooked rice","Curd","Salt","Coriander"], steps:[
+      "Mix warm rice with curd and salt.",
+      "Temper with mustard and curry leaves.",
+      "Garnish and serve cool."
+    ]},
+
+  { name:"Lemon Rice", category:"Lunch", price:50, img:"https://uploads.onecompiler.io/43wnsdn3b/43wnsdv23/lemon%20rice.jpg",
+    rating:4, ingredients:["Cooked rice","Lemon","Peanuts","Turmeric"], steps:[
+      "Prepare seasoning with mustard & curry leaves.",
+      "Toss with rice, lemon juice & roasted peanuts.",
+      "Serve fresh."
+    ]},
+
+  { name:"Vegetable Biryani", category:"Lunch", price:80, img:"https://uploads.onecompiler.io/43wnsdn3b/43wq2gts7/veg%20biryani.jpg",
+    rating:5, ingredients:["Basmati rice","Mixed vegetables","Spices","Ghee"], steps:[
+      "Par-cook fragrant rice and set aside.",
+      "Cook vegetables with biryani masala.",
+      "Layer rice & veg, steam briefly (dum).",
+      "Serve with raita."
+    ]},
+
+  // Dinner (heavier items often 80)
+  { name:"Masala Dosa (Dinner)", category:"Dinner", price:80, img:"https://uploads.onecompiler.io/43wnsdn3b/43wq2gts7/masal%20dosa(dinner).jpg",
+    rating:5, ingredients:["Dosa batter","Potato masala","Oil"], steps:[
+      "Prepare batter and potato filling.",
+      "Spread thin dosa on tawa; cook till crisp.",
+      "Place potato masala inside and fold.",
+      "Serve hot with chutney and sambar."
+    ]},
+
+  { name:"Chapati", category:"Dinner", price:50, img:"https://uploads.onecompiler.io/43wnsdn3b/43wnsdv23/chapati.jpg",
+    rating:4, ingredients:["Wheat flour","Water","Salt"], steps:[
+      "Knead soft dough and rest 15–20 min.",
+      "Roll thin discs and cook on tawa both sides.",
+      "Serve hot with curry."
+    ]},
+
+  { name:"Paneer Butter Masala", category:"Dinner", price:80, img:"https://uploads.onecompiler.io/43wnsdn3b/43wq2gts7/paneer%20buttre%20masala.jpg",
+    rating:5, ingredients:["Paneer","Tomato onion gravy","Butter","Cream"], steps:[
+      "Make a rich tomato-onion gravy.",
+      "Add paneer cubes and simmer gently.",
+      "Finish with butter & cream; serve hot."
+    ]},
+
+  { name:"Vegetable Kurma", category:"Dinner", price:80, img:"https://uploads.onecompiler.io/43wnsdn3b/43wq2gts7/veg%20kurma.jpg",
+    rating:4, ingredients:["Mixed veggies","Coconut","Spices"], steps:[
+      "Cook vegetables until tender.",
+      "Add ground coconut masala and simmer.",
+      "Serve with rice or roti."
+    ]},
+
+  { name:"Tomato Rice", category:"Dinner", price:50, img:"https://uploads.onecompiler.io/43wnsdn3b/43wq2gts7/tomato%20rice.jpg",
+    rating:4, ingredients:["Cooked rice","Tomatoes","Spices"], steps:[
+      "Make a tangy tomato masala.",
+      "Mix with rice evenly and serve hot.",
+      "Garnish with coriander."
+    ]},
+
+  // Desserts
+  { name:"Kesari", category:"Desserts", price:50, img:"https://uploads.onecompiler.io/43wnsdn3b/43wnsdv23/kesari.jpg",
+    rating:4, ingredients:["Rava","Sugar","Ghee","Saffron"], steps:[
+      "Roast rava lightly in ghee.",
+      "Add boiling sugar syrup & saffron.",
+      "Cook until it binds to a soft halwa consistency.",
+      "Serve warm."
+    ]},
+
+  { name:"Payasam", category:"Desserts", price:80, img:"https://uploads.onecompiler.io/43wnsdn3b/43wq2gts7/payasam.jpg",
+    rating:5, ingredients:["Milk","Rice","Jaggery","Cardamom"], steps:[
+      "Boil milk and add rice; cook till soft.",
+      "Stir in jaggery and simmer.",
+      "Flavor with cardamom and garnish with nuts."
+    ]},
+
+  { name:"Coconut Ladoo", category:"Desserts", price:50, img:"https://uploads.onecompiler.io/43wnsdn3b/43wnsdv23/coconut%20ladoo.jpg",
+    rating:4, ingredients:["Grated coconut","Condensed milk","Cardamom"], steps:[
+      "Cook coconut with condensed milk till it binds.",
+      "Cool slightly and shape into ladoos.",
+      "Dust with cardamom if desired."
+    ]},
+
+  { name:"Gulab Jamun", category:"Desserts", price:80, img:"https://uploads.onecompiler.io/43wnsdn3b/43wnsdv23/gulab%20jamoon.jpg",
+    rating:5, ingredients:["Milk powder","Sugar syrup","Ghee"], steps:[
+      "Prepare dough and roll into smooth balls.",
+      "Fry till brown and soak in warm sugar syrup.",
+      "Serve warm or room-temp."
+    ]},
+
+  { name:"Rava Ladoo", category:"Desserts", price:50, img:"https://uploads.onecompiler.io/43wnsdn3b/43wq2gts7/rave%20ladoo.jpg",
+    rating:4, ingredients:["Rava","Sugar","Ghee"], steps:[
+      "Roast rava till aromatic.",
+      "Mix sugar & warm ghee, bind the mixture.",
+      "Shape into laddus once cool enough."
+    ]}
+];
+
+/* App state */
+let CART = [];      // {name, qty}
+let WISHLIST = [];  // names
+let ORDERS = [];    // {name, qty, date}
+const ratingsKeyPrefix = 'recipe_rating_v1_';
+const progressKeyPrefix = 'recipe_progress_v1_'; // stores { idx, doneSteps:[], timers:[] } JSON
+
+/* DOM refs */
+const sidebar = document.getElementById('sidebar');
+const content = document.getElementById('content');
+
+/* ---------- Utility ---------- */
+function findRecipe(name){ return RECIPES.find(r=>r.name===name); }
+function formatRs(n){ return `₹${n}`; }
+function saveRating(name, value){ localStorage.setItem(ratingsKeyPrefix + name, String(value)); }
+function loadRating(name){ const v = localStorage.getItem(ratingsKeyPrefix + name); return v ? Number(v) : null; }
+function saveProgress(name, obj){ localStorage.setItem(progressKeyPrefix+name, JSON.stringify(obj)); }
+function loadProgress(name){ const v = localStorage.getItem(progressKeyPrefix+name); return v ? JSON.parse(v) : null; }
+
+/* ---------- Render sidebar ---------- */
+function renderSidebar(category='All'){
+  sidebar.innerHTML = '';
+  const list = RECIPES.filter(r => category==='All' || r.category===category);
+  list.forEach(r=>{
+    const el = document.createElement('div');
+    el.className = 'item-card';
+    const storedRating = loadRating(r.name) ?? r.rating;
+    el.innerHTML = `
+      <img src="${r.img}" alt="${r.name}" loading="lazy">
+      <h4>${r.name}</h4>
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <div class="rating-row" data-name="${r.name}">
+          ${renderStarsHtml(r.name, storedRating)}
+        </div>
+        <div style="font-weight:700">${formatRs(r.price)}</div>
+      </div>
+    `;
+    // click opens recipe detail
+    el.addEventListener('click', ()=> showRecipe(r.name));
+    // attach star click handler after insertion
+    sidebar.appendChild(el);
+  });
+  // attach rating click handlers
+  sidebar.querySelectorAll('.rating-row').forEach(row=>{
+    row.querySelectorAll('.star').forEach(star=>{
+      star.addEventListener('click', (e)=>{
+        e.stopPropagation();
+        const name = row.dataset.name;
+        const value = Number(star.dataset.value);
+        saveRating(name, value);
+        // re-render stars in sidebar and if open detail
+        renderSidebar(document.querySelector('.categories button.active').dataset.category);
+        const openName = content.dataset.current;
+        if(openName === name) showRecipe(name); // refresh detail view stars
+      });
+    });
+  });
+}
+
+/* star row HTML */
+function renderStarsHtml(name, current){
+  const max=5;
+  let out='';
+  for(let i=1;i<=max;i++){
+    out += `<span class="star" data-value="${i}" style="cursor:pointer;color:${i<=current? '#ffbf00':'#ddd'};font-size:16px">★</span>`;
+  }
+  return out + `<span style="margin-left:6px;color:#777;font-size:13px">(${current})</span>`;
+}
+
+/* ---------- Show recipe detail (fade-in) ---------- */
+function showRecipe(name){
+  const r = findRecipe(name);
+  if(!r) return;
+  content.dataset.current = r.name;
+  // rating value from storage or default
+  const rating = loadRating(r.name) ?? r.rating;
+  content.innerHTML = `
+    <div class="section" id="recipeSection">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <div>
+          <div class="recipe-title">${r.name}</div>
+          <div class="muted">${r.category} • ${formatRs(r.price)}</div>
+        </div>
+        <div style="text-align:right">
+          <div id="detailStars">${renderStarsHtml(r.name, rating)}</div>
+          <div class="muted" style="font-size:13px;margin-top:6px">Tap stars to rate</div>
+        </div>
+      </div>
+
+      <img class="recipe-image" src="${r.img}" alt="${r.name}">
+
+      <button class="collapsible" id="ingToggle">Ingredients</button>
+      <div class="ingredients" id="ingredients">
+        ${r.ingredients.map(i=>`<div>• ${i}</div>`).join('')}
+      </div>
+
+      <div class="steps" id="allSteps">
+        <h3 style="margin-top:10px">Steps</h3>
+        ${r.steps.map((s,i)=>`<p><strong>${i+1}.</strong> ${s}</p>`).join('')}
+      </div>
+
+      <div class="controls">
+        <button class="btn" onclick="addToCart('${escapeJs(r.name)}')">Add to Cart</button>
+        <button class="btn" onclick="addToWishlist('${escapeJs(r.name)}')">Add to Wishlist</button>
+        <button class="btn ghost" onclick="placeOrder('${escapeJs(r.name)}')">Order Now</button>
+        <button class="btn" onclick="startCookingMode('${escapeJs(r.name)}')">Start Cooking</button>
+      </div>
+    </div>
+  `;
+  // small fade animation
+  const section = document.getElementById('recipeSection');
+  section.style.opacity = 0;
+  section.style.transform = 'translateY(6px)';
+  requestAnimationFrame(()=>{ section.style.transition = 'all .28s ease'; section.style.opacity = 1; section.style.transform='none'; });
+
+  // collapsible ingredients
+  const ingToggle = document.getElementById('ingToggle');
+  const ing = document.getElementById('ingredients');
+  ing.style.display = 'none';
+  ingToggle.onclick = ()=>{
+    const open = ing.style.display === 'block';
+    ing.style.display = open ? 'none' : 'block';
+    ingToggle.setAttribute('aria-expanded', !open);
+  };
+
+  // attach rating clicks in detail
+  document.getElementById('detailStars').querySelectorAll('.star').forEach(star=>{
+    star.addEventListener('click', (e)=>{
+      const v = Number(star.dataset.value);
+      saveRating(r.name, v);
+      // update both detail and sidebar
+      showRecipe(r.name);
+      renderSidebar(document.querySelector('.categories button.active').dataset.category);
+    });
+  });
+}
+
+/* ---------- Cooking Mode ---------- */
+/*
+  Data saved per recipe:
+  localStorage key: progressKeyPrefix + recipeName
+  value: { currentIndex: number, doneSteps: [bool], stepTimers: [seconds], customPerStep: [seconds] }
+*/
+function startCookingMode(name){
+  const r = findRecipe(name);
+  if(!r) return;
+  content.dataset.current = name;
+  // load progress or create
+  const saved = loadProgress(name);
+  const total = r.steps.length;
+  const state = saved || {
+    currentIndex: 0,
+    doneSteps: Array(total).fill(false),
+    customPerStep: Array(total).fill(60) // default 60 seconds per step
+  };
+  renderCookingUI(r, state);
+  saveProgress(name, state);
+}
+
+function renderCookingUI(recipe, state){
+  const total = recipe.steps.length;
+  const idx = state.currentIndex;
+  const stepText = recipe.steps[idx];
+
+  const doneCount = state.doneSteps.filter(Boolean).length;
+  const pct = Math.round((doneCount/total)*100);
+
+  content.innerHTML = `
+    <div class="section">
+      <div class="cooking-header">
+        <div style="display:flex;flex-direction:column">
+          <div style="font-weight:700">${recipe.name} — Cooking Mode</div>
+          <div class="small">Step ${idx+1} of ${total} • ${pct}% completed</div>
+        </div>
+        <div style="min-width:200px">
+          <div class="progress-bar" aria-hidden="true">
+            <div class="progress-fill" id="progressFill" style="width:${pct}%"></div>
+          </div>
+          <div style="display:flex;justify-content:space-between;margin-top:6px;font-size:13px;color:${pct===100? '#2a7a2a':'#666'}">
+            <div>${doneCount} / ${total} done</div>
+            <div>${pct}%</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="cooking-step">
+        <div style="display:flex;gap:12px;align-items:center;justify-content:space-between">
+          <div style="font-weight:700">${idx+1}. ${stepText}</div>
+          <div style="text-align:right">
+            <div class="small-muted small">Mark step when completed</div>
+            <div style="margin-top:6px;font-size:14px;color:${state.doneSteps[idx]? '#2a7a2a':'#666'}">${state.doneSteps[idx]? '✅ Done':'◻️ Not done'}</div>
+          </div>
+        </div>
+
+        <div style="margin-top:12px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;">
+          <div class="timer-inputs">
+            <label class="small">Timer (mm:ss)</label>
+            <input id="timerMin" type="number" min="0" value="${Math.floor(state.customPerStep[idx]/60)}" style="width:60px;padding:6px;border-radius:6px;border:1px solid #ddd;margin-left:6px"> :
+            <input id="timerSec" type="number" min="0" max="59" value="${state.customPerStep[idx]%60}" style="width:50px;padding:6px;border-radius:6px;border:1px solid #ddd">
+            <button class="btn" id="setTimerBtn" style="padding:6px 8px;margin-left:8px">Set</button>
+          </div>
+
+          <div style="margin-left:auto;display:flex;gap:8px;align-items:center">
+            <button class="btn ghost" id="backStep">Back</button>
+            <button class="btn" id="nextStep">Next</button>
+          </div>
+        </div>
+
+        <div style="margin-top:12px;display:flex;gap:10px;align-items:center">
+          <button class="btn" id="markDoneBtn">${state.doneSteps[idx]? 'Unmark Done':'Mark Done ✅'}</button>
+          <div style="display:flex;align-items:center;gap:8px">
+            <button id="startTimerBtn" class="btn ghost">Start</button>
+            <button id="pauseTimerBtn" class="btn ghost">Pause</button>
+            <button id="resetTimerBtn" class="btn ghost">Reset</button>
+            <div class="small" id="timerDisplay"> ${formatTime(state.customPerStep[idx])} </div>
+          </div>
+        </div>
+
+        <div style="margin-top:10px" id="finishMessage"></div>
+        <div style="margin-top:12px" class="small">Progress is saved automatically. You can leave and resume later.</div>
+      </div>
+    </div>
+  `;
+
+  // Timer state
+  let remaining = state.customPerStep[idx];
+  let timerInterval = null;
+  const timerDisplay = document.getElementById('timerDisplay');
+  const startBtn = document.getElementById('startTimerBtn');
+  const pauseBtn = document.getElementById('pauseTimerBtn');
+  const resetBtn = document.getElementById('resetTimerBtn');
+
+  function updateTimerDisplay(){
+    timerDisplay.textContent = formatTime(remaining);
+  }
+  updateTimerDisplay();
+
+  function startTimer(){
+    if(timerInterval) return;
+    timerInterval = setInterval(()=>{
+      if(remaining<=0){ clearInterval(timerInterval); timerInterval=null; timerDisplay.textContent='⏰ Done'; return; }
+      remaining--;
+      updateTimerDisplay();
+    }, 1000);
+  }
+  function pauseTimer(){ if(timerInterval){ clearInterval(timerInterval); timerInterval=null; } }
+  function resetTimer(){ pauseTimer(); remaining = state.customPerStep[idx]; updateTimerDisplay(); }
+
+  // Attach handlers
+  document.getElementById('setTimerBtn').onclick = ()=>{
+    const m = Math.max(0, parseInt(document.getElementById('timerMin').value || 0));
+    let s = Math.max(0, parseInt(document.getElementById('timerSec').value || 0));
+    if(s>59) s = 59;
+    state.customPerStep[idx] = m*60 + s;
+    remaining = state.customPerStep[idx];
+    saveProgress(recipe.name, state);
+    updateTimerDisplay();
+    alert('Timer set.');
+  };
+
+  startBtn.onclick = ()=>{ startTimer(); };
+  pauseBtn.onclick = ()=>{ pauseTimer(); };
+  resetBtn.onclick = ()=>{ resetTimer(); };
+
+  document.getElementById('markDoneBtn').onclick = ()=>{
+    state.doneSteps[idx] = !state.doneSteps[idx];
+    saveProgress(recipe.name, state);
+    renderCookingUI(recipe, state); // re-render to update progress
+  };
+
+  document.getElementById('backStep').onclick = ()=>{
+    if(idx>0){ state.currentIndex = idx-1; saveProgress(recipe.name, state); renderCookingUI(recipe, state); }
+  };
+  document.getElementById('nextStep').onclick = ()=>{
+    if(idx < total-1){ state.currentIndex = idx+1; saveProgress(recipe.name, state); renderCookingUI(recipe, state); }
+    else {
+      // finished last step
+      const allDone = state.doneSteps.every(Boolean);
+      if(allDone){
+        document.getElementById('finishMessage').innerHTML = `<div style="padding:10px;border-radius:8px;background:#e8f7ec;color:#2a7a2a">Recipe Completed 🎉</div>`;
+      } else {
+        document.getElementById('finishMessage').innerHTML = `<div style="padding:10px;border-radius:8px;background:#fff3d9;color:#b36a00">You've reached the last step. Mark remaining steps done to complete.</div>`;
+      }
+    }
+  };
+}
+
+/* ---------- Cart / Wishlist / Orders (modal) ---------- */
+function openCartModal(){ document.getElementById('cartModal').style.display='flex'; renderCartList(); }
+function openWishlistModal(){ document.getElementById('wishlistModal').style.display='flex'; renderWishlistList(); }
+function openOrdersModal(){ document.getElementById('ordersModal').style.display='flex'; renderOrdersList(); }
+function closeModal(id){ document.getElementById(id).style.display='none'; }
+
+function modalBackdropClick(e, id){
+  if(e.target && e.target.id === id) closeModal(id);
+}
+
+/* Cart rendering */
+function renderCartList(){
+  const wrap = document.getElementById('cartList');
+  if(!wrap) return;
+  if(CART.length===0){
+    wrap.innerHTML = `<p style="color:${'#666'}">Cart is empty.</p>`;
+    document.getElementById('cartTotalWrap').innerHTML = '';
+    return;
+  }
+  wrap.innerHTML = CART.map(item=>{
+    const r = findRecipe(item.name);
+    const subtotal = r.price * item.qty;
+    return `
+      <div class="list-item">
+        <img src="${r.img}" alt="${r.name}">
+        <div style="flex:1">
+          <div style="font-weight:700">${r.name}</div>
+          <div class="muted" style="font-size:13px">${r.category} • ${formatRs(r.price)}</div>
+        </div>
+        <div style="text-align:right">
+          <div class="qty-controls">
+            <button onclick="changeQty('${escapeJs(item.name)}', -1)">−</button>
+            <div style="padding:6px 8px;background:#fff;border-radius:6px">${item.qty}</div>
+            <button onclick="changeQty('${escapeJs(item.name)}', +1)">+</button>
+          </div>
+          <div style="margin-top:8px;font-weight:700">${formatRs(subtotal)}</div>
+        </div>
+      </div>
+    `;
+  }).join('');
+  const total = CART.reduce((s,i)=> s + (findRecipe(i.name).price * i.qty), 0);
+  document.getElementById('cartTotalWrap').innerHTML = `
+    <div class="total-row"><div>Total</div><div>${formatRs(total)}</div></div>
+    <button class="checkout-confirm" onclick="checkoutFromModal()">Checkout & Place Order</button>
+  `;
+}
+
+/* change qty */
+function changeQty(name, delta){
+  const idx = CART.findIndex(i=>i.name===name);
+  if(idx===-1) return;
+  CART[idx].qty = Math.max(1, CART[idx].qty + delta);
+  renderCartList();
+}
+
+/* remove from cart */
+function removeFromCart(name){
+  CART = CART.filter(i=>i.name !== name);
+  renderCartList();
+}
+
+/* checkout */
+function checkoutFromModal(){
+  if(CART.length===0){ alert('Cart is empty'); return; }
+  // move to orders with qty and timestamp
+  const dt = new Date().toLocaleString();
+  CART.forEach(i => ORDERS.push({ name:i.name, qty:i.qty, date: dt }));
+  CART = [];
+  renderCartList();
+  renderOrdersList();
+  closeModal('cartModal');
+  alert('Checkout complete! Your order has been placed.');
+}
+
+/* Wishlist rendering */
+function renderWishlistList(){
+  const wrap = document.getElementById('wishlistList');
+  if(WISHLIST.length===0){ wrap.innerHTML = `<p style="color:#666">No items in wishlist.</p>`; return; }
+  wrap.innerHTML = WISHLIST.map(name=>{
+    const r = findRecipe(name);
+    return `
+      <div class="list-item">
+        <img src="${r.img}" alt="${r.name}">
+        <div style="flex:1">
+          <div style="font-weight:700">${r.name}</div>
+          <div class="muted">${r.category} • ${formatRs(r.price)}</div>
+        </div>
+        <div>
+          <button onclick="moveWishlistToCart('${escapeJs(r.name)}')" style="padding:6px 8px;border-radius:6px;border:0;background:var(--accent);color:#fff;cursor:pointer">Add to Cart</button>
+          <div style="height:6px"></div>
+          <button onclick="removeFromWishlist('${escapeJs(r.name)}')" style="padding:6px 8px;border-radius:6px;border:0;background:#eee;cursor:pointer">Remove</button>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+/* Orders rendering */
+function renderOrdersList(){
+  const wrap = document.getElementById('ordersList');
+  if(ORDERS.length===0){ wrap.innerHTML = `<p style="color:#666">No orders placed yet.</p>`; return; }
+  wrap.innerHTML = ORDERS.map(o=>{
+    const r = findRecipe(o.name);
+    return `
+      <div class="list-item">
+        <img src="${r.img}" alt="${r.name}">
+        <div style="flex:1">
+          <div style="font-weight:700">${r.name} × ${o.qty}</div>
+          <div class="muted" style="font-size:13px">${o.date}</div>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+/* ---------- Actions: add to cart/wishlist/order ---------- */
+function addToCart(name){
+  const idx = CART.findIndex(i=>i.name===name);
+  if(idx===-1) CART.push({name, qty:1});
+  else CART[idx].qty += 1;
+  openCartModal();
+  renderCartList();
+}
+
+function addToWishlist(name){
+  if(!WISHLIST.includes(name)) WISHLIST.push(name);
+  openWishlistModal();
+  renderWishlistList();
+}
+
+function placeOrder(name){
+  // place single-item order (qty 1)
+  ORDERS.push({ name, qty:1, date: new Date().toLocaleString() });
+  alert(`Order placed for ${name}!`);
+  renderOrdersList();
+}
+
+/* helper: move wishlist to cart */
+function moveWishlistToCart(name){
+  removeFromWishlist(name);
+  addToCart(name);
+}
+
+/* remove wishlist */
+function removeFromWishlist(name){ WISHLIST = WISHLIST.filter(n=>n!==name); renderWishlistList(); }
+
+/* ---------- Checkout function for non-modal flows ---------- */
+function checkout(){
+  if(CART.length===0){ alert('Cart is empty.'); return; }
+  checkoutFromModal();
+}
+
+/* ---------- Helpers & initial render ---------- */
+function escapeJs(s){ return s.replace(/'/g,"\\'"); }
+function formatTime(sec){
+  if(sec===Infinity) return '∞';
+  sec = Math.max(0, Math.floor(sec));
+  const m = Math.floor(sec/60), s = sec%60;
+  return `${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
+}
+
+/* category buttons */
+document.querySelectorAll('.categories button').forEach(btn=>{
+  btn.addEventListener('click', ()=>{
+    document.querySelectorAll('.categories button').forEach(b=>b.classList.remove('active'));
+    btn.classList.add('active');
+    renderSidebar(btn.dataset.category);
+  });
+  // keyboard accessibility
+  btn.addEventListener('keyup', (e)=>{ if(e.key==='Enter' || e.key===' ') btn.click(); });
+});
+
+/* init */
+renderSidebar('All');
+if(RECIPES.length) showRecipe(RECIPES[0].name);
+
+/* close modals on Esc */
+document.addEventListener('keydown', (e)=>{
+  if(e.key === 'Escape'){
+    ['cartModal','wishlistModal','ordersModal'].forEach(id=>{
+      const el = document.getElementById(id);
+      if(el && el.style.display==='flex') el.style.display='none';
+    });
+  }
+});
+</script>
+</body>
+</html>
